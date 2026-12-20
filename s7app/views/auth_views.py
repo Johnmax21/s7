@@ -1,6 +1,8 @@
 """
 s7app/views/auth_views.py — Registration, login, logout, landing page.
 """
+from django.core.cache import cache
+from django.http import JsonResponse
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import (
     login as auth_login,
@@ -54,8 +56,7 @@ def landing(request):
 
 def how_to_play(request):
     return render(request, 'how_to_play.html')
-from django.core.cache import cache
-from django.http import JsonResponse
+
 
 def health(request):
     try:
