@@ -29,3 +29,13 @@ from s7app.views.stats_views import profile, leaderboard
 def how_to_play(request):
     return render(request, 'how_to_play.html')
              # noqa: F401
+from django.core.cache import cache
+from django.http import JsonResponse
+
+def health(request):
+    try:
+        cache.set('health_ping', 1, 60)
+        ok = cache.get('health_ping') == 1
+    except Exception as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=500)
+    return JsonResponse({'ok': ok})
