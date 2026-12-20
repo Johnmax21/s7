@@ -54,3 +54,13 @@ def landing(request):
 
 def how_to_play(request):
     return render(request, 'how_to_play.html')
+from django.core.cache import cache
+from django.http import JsonResponse
+
+def health(request):
+    try:
+        cache.set('health_ping', 1, 60)
+        ok = cache.get('health_ping') == 1
+    except Exception as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=500)
+    return JsonResponse({'ok': ok})
