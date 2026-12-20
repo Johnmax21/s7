@@ -12,6 +12,7 @@ urlpatterns = [
     path('register/', views.register, name='register'),
     path('login/', views.login, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('health/', views.health, name='health')
 
     # ── Multiplayer lobby ─────────────────────────────────
     path('lobby/',                         views.lobby,        name='lobby'),
