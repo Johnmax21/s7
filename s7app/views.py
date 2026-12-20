@@ -15,7 +15,7 @@ continues to work without modification.
 from django.shortcuts import render
 
 # Re-export everything from the views package
-from s7app.views.auth_views import register, login, logout_view, landing,how_to_play  # noqa: F401
+from s7app.views.auth_views import register, login, logout_view, landing,how_to_play,health  # noqa: F401
 from s7app.views.deck_views import (                                        # noqa: F401
     my_decks, create_deck, build_deck, swap_card, set_active_deck,
 )
