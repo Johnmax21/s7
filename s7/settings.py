@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import os
 from pathlib import Path
+REDIS_URL = os.getenv('REDIS_URL', '').strip().strip('"\'')
 
 from decouple import config, Csv
  
@@ -53,7 +54,7 @@ INSTALLED_APPS = [
 ]
 ASGI_APPLICATION = 's7.asgi.application'
 
-REDIS_URL = os.getenv('REDIS_URL', '')
+# REDIS_URL = os.getenv('REDIS_URL', '')
 
 if REDIS_URL:
     # Cache — django-redis (works fine with Upstash)
