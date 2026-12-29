@@ -1,6 +1,12 @@
+
 from django.contrib.auth import authenticate
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    permission_classes,
+    authentication_classes
+)
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework import status
@@ -15,7 +21,10 @@ def mobile_login(request):
 
     if not username or not password:
         return Response(
-            {'error': 'Username and password required'},
+            {
+                'success': False,
+                'error': 'Username and password required'
+            },
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -27,7 +36,10 @@ def mobile_login(request):
 
     if user is None:
         return Response(
-            {'error': 'Invalid username or password'},
+            {
+                'success': False,
+                'error': 'Invalid username or password'
+            },
             status=status.HTTP_401_UNAUTHORIZED
         )
 
@@ -41,6 +53,7 @@ def mobile_login(request):
 
 
 @api_view(['GET'])
+@authentication_classes([TokenAuthentication])
 @permission_classes([IsAuthenticated])
 def mobile_me(request):
 
@@ -51,6 +64,7 @@ def mobile_me(request):
 
 
 @api_view(['POST'])
+@authentication_classes([TokenAuthentication])
 @permission_classes([IsAuthenticated])
 def mobile_logout(request):
 
