@@ -14,9 +14,7 @@ urlpatterns = [
     path('register/', views.register, name='register'),
     path('login/', views.login, name='login'),
     path('logout/', views.logout_view, name='logout'),
-<<<<<<< HEAD
     path('health/', views.health, name='health'),
-=======
     path(
         'api/mobile/login/',
         mobile_auth.mobile_login
@@ -29,7 +27,6 @@ urlpatterns = [
         'api/mobile/logout/',
         mobile_auth.mobile_logout
     ),
->>>>>>> a3f2364 (Unity mobile development)
 
     # ── Multiplayer lobby ─────────────────────────────────
     path('lobby/',                         views.lobby,        name='lobby'),
