@@ -50,7 +50,9 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    's7app'
+    's7app',
+    'rest_framework',
+    'rest_framework.authtoken',
 ]
 ASGI_APPLICATION = 's7.asgi.application'
 
@@ -104,8 +106,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'rest_framework',
-    'rest_framework.authtoken',
+
 ]
 
 ROOT_URLCONF = 's7.urls'
