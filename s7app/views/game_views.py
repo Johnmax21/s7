@@ -671,11 +671,20 @@ def mp_result(request, code):
         room.player1.username if chasing_team == 'player1'
         else (room.player2.username if room.player2 else 'Player 2')
     )
-
+    # in game_views.py -> mp_result, right after `room.status = 'completed'` is set either branch:
+    if hasattr(room, 'tournament_match'):
+        tm = room.tournament_match
+        tm.status = 'completed'
+        if winner_role == 'player1':
+            tm.winner = tm.participant1
+        elif winner_role == 'player2':
+            tm.winner = tm.participant2
+        # winner_role == 'Tie' → tm.winner stays None
+        tm.save(update_fields=['status', 'winner'])
     delete_game_state(code)
 
     return render(request, 'mp_result.html', {
-        'room':               room,
+        'room':               room, 
         'winner':             winner_name,
         'winner_role':        winner_role,
         'i_won':              i_won,

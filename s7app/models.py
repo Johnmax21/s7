@@ -80,6 +80,14 @@ class GameRoom(models.Model):
                                       related_name='used_as_p1', on_delete=models.SET_NULL)
     player2_deck = models.ForeignKey('UserDeck', null=True, blank=True, 
                                       related_name='used_as_p2', on_delete=models.SET_NULL)
+    tournament = models.ForeignKey(
+        'Tournament', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='game_rooms'
+    )
+    season = models.ForeignKey(
+        'Season', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='game_rooms'
+    )
 
 class UserDeck(models.Model):
     """A user owns exactly 2 decks. One is chosen as active before a match."""
@@ -326,3 +334,50 @@ class TournamentParticipant(models.Model):
             current_count = TournamentParticipant.objects.filter(tournament=self.tournament).count()
             if current_count >= self.tournament.max_participants:
                 raise ValidationError("This tournament is full.")
+class TournamentMatch(models.Model):
+    STATUS_CHOICES = [
+        ('scheduled', 'Scheduled'),
+        ('live',      'Live'),
+        ('completed', 'Completed'),
+        ('walkover',  'Walkover'),
+    ]
+
+    tournament   = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='matches')
+    round_number = models.PositiveIntegerField(default=1)
+    order        = models.PositiveIntegerField(default=0)
+
+    participant1 = models.ForeignKey(TournamentParticipant, on_delete=models.CASCADE, related_name='matches_as_p1')
+    participant2 = models.ForeignKey(TournamentParticipant, on_delete=models.CASCADE, related_name='matches_as_p2')
+
+    room_code = models.CharField(max_length=8, unique=True)  # pre-set at fixture creation
+    room = models.OneToOneField(
+        GameRoom, null=True, blank=True, on_delete=models.SET_NULL, related_name='tournament_match'
+    )
+    winner = models.ForeignKey(
+        TournamentParticipant, null=True, blank=True, on_delete=models.SET_NULL, related_name='matches_won'
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['round_number', 'order']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tournament', 'participant1', 'participant2', 'round_number'],
+                name='unique_fixture_per_round',
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.participant1.user.username} vs {self.participant2.user.username} (R{self.round_number})"
+
+    def clean(self):
+        if self.participant1_id and self.participant2_id and self.participant1_id == self.participant2_id:
+            raise ValidationError("A participant can't play themselves.")
+        if self.participant1_id and self.participant1.tournament_id != self.tournament_id:
+            raise ValidationError("participant1 is not in this tournament.")
+        if self.participant2_id and self.participant2.tournament_id != self.tournament_id:
+            raise ValidationError("participant2 is not in this tournament.")# on TournamentMatch in models.py
+@property
+def participant_user_ids(self):
+    return {self.participant1.user_id, self.participant2.user_id}

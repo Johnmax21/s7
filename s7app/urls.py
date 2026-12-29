@@ -1,8 +1,10 @@
 from django.urls import path, include
 from django.contrib import admin
 
+from s7app import mobile_auth
+
 from . import views
-from s7app.views import tournament_views
+from s7app.views import tournament_match_views, tournament_views
 from s7app.views import season_views
 urlpatterns = [
     # ── Auth ──────────────────────────────────────────────
@@ -12,7 +14,22 @@ urlpatterns = [
     path('register/', views.register, name='register'),
     path('login/', views.login, name='login'),
     path('logout/', views.logout_view, name='logout'),
+<<<<<<< HEAD
     path('health/', views.health, name='health'),
+=======
+    path(
+        'api/mobile/login/',
+        mobile_auth.mobile_login
+    ),
+    path(
+        'api/mobile/me/',
+        mobile_auth.mobile_me
+    ),
+    path(
+        'api/mobile/logout/',
+        mobile_auth.mobile_logout
+    ),
+>>>>>>> a3f2364 (Unity mobile development)
 
     # ── Multiplayer lobby ─────────────────────────────────
     path('lobby/',                         views.lobby,        name='lobby'),
@@ -47,4 +64,8 @@ path('base/', tournament_views.base, name='tournament_base'),
     path('tournaments/<int:tournament_id>/start/', tournament_views.start_tournament, name='start_tournament'),
      path('seasons/', season_views.season_list, name='season_list'),
     path('seasons/create/', season_views.create_season, name='create_season'),
+    path('tournaments/<int:tournament_id>/fixtures/create/',
+         tournament_match_views.create_fixture, name='create_fixture'),
+    path('tournaments/matches/<int:match_id>/join/',
+         tournament_match_views.join_tournament_match, name='join_tournament_match'),
 ]

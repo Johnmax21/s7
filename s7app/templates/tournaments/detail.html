@@ -114,6 +114,71 @@
       {% endif %}
     </div>
     {% endfor %}
+      <!-- ── Schedule / fixtures ── -->
+  <div class="flex items-center justify-between mt-8 mb-3">
+    <p class="font-label-caps text-[11px] text-on-surface-variant tracking-widest">SCHEDULE</p>
+    {% if is_staff %}
+    <a href="{% url 'create_fixture' tournament.id %}" class="font-body-sm text-[12px] text-primary font-bold flex items-center gap-1">
+      <span class="material-symbols-outlined text-[16px]">add</span> ADD FIXTURE
+    </a>
+    {% endif %}
+  </div>
+
+  {% regroup tournament.matches.all by round_number as rounds %}
+
+  {% if not tournament.matches.all %}
+  <div class="glass-card rounded-lg p-4 text-center">
+    <p class="font-body-sm text-[12px] text-on-surface-variant">No fixtures scheduled yet.</p>
+  </div>
+  {% endif %}
+
+  {% for round in rounds %}
+  <div class="mb-4">
+    <p class="font-body-sm text-[11px] text-on-surface-variant mb-2">ROUND {{ round.grouper }}</p>
+
+    {% for match in round.list %}
+    <div class="glass-card rounded-lg p-3.5 mb-2">
+      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div class="text-center min-w-0">
+          <p class="font-title-md text-[13px] font-bold truncate">{{ match.participant1.user.username }}</p>
+          {% if match.winner_id == match.participant1_id %}
+          <span class="font-body-sm text-[10px] text-primary font-bold">WINNER</span>
+          {% endif %}
+        </div>
+        <span class="font-label-caps text-[11px] text-on-surface-variant px-1">VS</span>
+        <div class="text-center min-w-0">
+          <p class="font-title-md text-[13px] font-bold truncate">{{ match.participant2.user.username }}</p>
+          {% if match.winner_id == match.participant2_id %}
+          <span class="font-body-sm text-[10px] text-primary font-bold">WINNER</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between mt-3 pt-3 border-t border-outline-variant">
+        <div class="flex items-center gap-2">
+          <span class="font-body-sm text-[10px] tracking-widest px-2 py-0.5 rounded-full
+            {% if match.status == 'scheduled' %}bg-surface-dim text-on-surface-variant
+            {% elif match.status == 'live' %}bg-primary/15 text-primary
+            {% elif match.status == 'completed' %}bg-secondary-container text-secondary-fixed
+            {% else %}bg-error-container text-on-error-container{% endif %}">
+            {{ match.get_status_display|upper }}
+          </span>
+          <span class="font-body-sm text-[11px] text-on-surface-variant">{{ match.room_code }}</span>
+        </div>
+
+        {% if match.status != 'completed' and request.user.id in match.participant_user_ids %}
+        <form method="post" action="{% url 'join_tournament_match' match.id %}">
+          {% csrf_token %}
+          <button type="submit" class="font-label-caps text-[11px] bg-primary text-on-primary py-1.5 px-3.5 rounded-full active-glow">
+            JOIN →
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
   </div>
   {% endif %}
 

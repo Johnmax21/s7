@@ -4,7 +4,7 @@
 
 **S7 (Super 7)** is a **real-time multiplayer cricket card game** built with **Django 6**, where two players compete head-to-head in a strategic 7-round match using cricket-themed player cards. It recreates the nostalgia of childhood cricket card games in a modern, online format — think **street cricket meets card strategy**, playable from anywhere.
 
-> **Live URL:** [https://super7.onrender.com/app](https://super7.onrender.com)
+> **Live URL:** [https://s7multi.onrender.com/app/landing/]
 
 ---
 
