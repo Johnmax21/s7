@@ -1,4 +1,4 @@
-
+from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import authenticate
 from rest_framework.decorators import (
     api_view,
@@ -74,3 +74,30 @@ def mobile_logout(request):
         'success': True,
         'message': 'Logged out'
     })
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def mobile_register(request):
+
+    form = UserCreationForm(data=request.data)
+
+    if not form.is_valid():
+        errors = {
+            field: messages
+            for field, messages in form.errors.items()
+        }
+
+        return Response({
+            'success': False,
+            'errors': errors
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    user = form.save()
+
+    token, created = Token.objects.get_or_create(user=user)
+
+    return Response({
+        'success': True,
+        'message': 'Account created successfully',
+        'token': token.key,
+        'username': user.username
+    }, status=status.HTTP_201_CREATED)
