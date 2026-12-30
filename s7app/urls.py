@@ -1,5 +1,7 @@
 from django.urls import path, include
 from django.contrib import admin
+from .views import mobile_decks
+
 
 from s7app import mobile_auth
 
@@ -18,6 +20,7 @@ urlpatterns = [
 
 
     # ── Mobile API ────────────────────────────────────────
+
     path(
         'api/mobile/login/',
         mobile_auth.mobile_login
@@ -31,6 +34,10 @@ urlpatterns = [
         mobile_auth.mobile_logout
     ),
     path('api/mobile/register/', mobile_auth.mobile_register),
+
+    path('api/mobile/decks/', mobile_decks.mobile_decks, name='mobile_decks'),
+    path('api/mobile/decks/<int:deck_id>/activate/',
+         mobile_decks.mobile_set_active_deck, name='mobile_set_active_deck'),
 
     # ── Multiplayer lobby ─────────────────────────────────
     path('lobby/',                         views.lobby,        name='lobby'),
