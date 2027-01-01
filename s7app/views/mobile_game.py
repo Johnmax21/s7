@@ -4,6 +4,9 @@ Reuses game_engine and the same state keys as room_views / toss_views / game_vie
 """
 import random
 import time as _time
+from django.db import transaction
+from django.db.models import Q
+from ..models import DeckCard, PlayerCard, Team, UserDeck, UserPrizeCard
 
 from django.core.cache import cache as django_cache
 from django.shortcuts import get_object_or_404
@@ -14,7 +17,6 @@ from rest_framework.response import Response
 
 from .. import game_engine
 from ..game_cache import delete_game_state, get_game_state, save_game_state
-from ..models import DeckCard, GameRoom, PlayerCard, UserDeck
 from .room_views import _get_player, _make_code, _my_role, _notify, _opponent_role
 
 POST_BOOST_GRACE = 1.5   # seconds of network tolerance for the post-round boost
@@ -356,75 +358,184 @@ def _do_choose_innings(request, room, role):
 def _do_play_card(request, room, role):
     code = room.code
     opp = _opponent_role(role)
+
     try:
         card_id = int(request.data.get('cardId'))
     except (TypeError, ValueError):
         return _err('bad_card', 'Pick a card first.')
-    if use_boost and not state.get(f'{role}_boost_used'):
-            state[f'{role}_boost_used'] = True
-            state[f'{role}_boost_active'] = True
+
+    # Read boost and support choices from Unity request
+    use_boost = request.data.get('useBoost', False)
     support_type = request.data.get('supportType') or ''
-    if support_type not in ('', 'batting_support', 'pace_support', 'spin_support'):
+
+    if support_type not in (
+        '',
+        'batting_support',
+        'pace_support',
+        'spin_support'
+    ):
         return _err('bad_support', 'Unknown support card.')
 
     lock_key = f'lock:{code}:play_round'
+
     if not django_cache.add(lock_key, 1, timeout=3):
         return _err('busy', 'Server busy, try again.', 409)
+
     try:
         state = get_game_state(code) or {}
-        if (not state.get('innings_chosen') or state.get('game_over')
-                or state.get('game_over_pending') or state.get('innings_transition')):
-            return _err('round_closed', 'This round is not open for play.')
+
+        if (
+            not state.get('innings_chosen')
+            or state.get('game_over')
+            or state.get('game_over_pending')
+            or state.get('innings_transition')
+        ):
+            return _err(
+                'round_closed',
+                'This round is not open for play.'
+            )
+
         innings = state.get('innings', 1)
         rnd = state.get('round_number', 1)
-        if rnd > 7:
-            return _err('round_closed', 'This round is not open for play.')
-        key = f'{role}_played_round_{innings}_{rnd}'
-        if state.get(key) is not None:
-            return None   # already played this round
-        used = state.get(f'used_by_{role}', [])
-        if card_id in used:
-            return _err('card_used', 'You already used that card this innings.')
-        deck = _deck_for(room, role)
-        if deck is None or not DeckCard.objects.filter(deck=deck, player_card_id=card_id).exists():
-            return _err('not_your_card', 'That card is not in your deck.')
 
-        if use_boost and not state.get(f'{role}_boost_used'):
+        if rnd > 7:
+            return _err(
+                'round_closed',
+                'This round is not open for play.'
+            )
+
+        key = f'{role}_played_round_{innings}_{rnd}'
+
+        if state.get(key) is not None:
+            return _err(
+                'already_played',
+                'You have already played this round.'
+            )
+
+        used = state.get(f'used_by_{role}', [])
+
+        if card_id in used:
+            return _err(
+                'card_used',
+                'You already used that card this innings.'
+            )
+
+        deck = _deck_for(room, role)
+
+        if deck is None or not DeckCard.objects.filter(
+            deck=deck,
+            player_card_id=card_id
+        ).exists():
+            return _err(
+                'not_your_card',
+                'That card is not in your deck.'
+            )
+
+        # BOOST: once per match
+        if use_boost and state.get(f'{role}_boost_used'):
+            return _err(
+                'boost_used',
+                'You have already used your boost.'
+            )
+
+        if use_boost:
             state[f'{role}_boost_used'] = True
             state[f'{role}_boost_active'] = True
+
+        # SUPPORT: once per match, active for 3 rounds
         if support_type and not state.get(f'{role}_support_used'):
-            state[f'{role}_support'] = {'type': support_type, 'from_round': rnd, 'until_round': rnd + 3}
+            state[f'{role}_support'] = {
+                'type': support_type,
+                'from_round': rnd,
+                'until_round': rnd + 3
+            }
             state[f'{role}_support_used'] = True
 
+        # Save selected card
         state[key] = card_id
         used.append(card_id)
         state[f'used_by_{role}'] = used
-        save_game_state(code, state, save_to_db=False)
-        _notify(code, {"type": "card_played", "by_role": role, "action": "reload_if_waiting"})
 
+        save_game_state(code, state, save_to_db=False)
+
+        _notify(code, {
+            "type": "card_played",
+            "by_role": role,
+            "action": "reload_if_waiting"
+        })
+
+        # Check whether opponent has also played
         after = get_game_state(code) or {}
+
         if after.get(f'{opp}_played_round_{innings}_{rnd}') is not None:
+
             batting_first = after.get('batting_first', 'player1')
-            batting_team = batting_first if innings == 1 else _opponent_role(batting_first)
+
+            batting_team = (
+                batting_first
+                if innings == 1
+                else _opponent_role(batting_first)
+            )
+
             bowling_team = _opponent_role(batting_team)
-            batter_card = PlayerCard.objects.get(id=after[f'{batting_team}_played_round_{innings}_{rnd}'])
-            bowler_card = PlayerCard.objects.get(id=after[f'{bowling_team}_played_round_{innings}_{rnd}'])
-            updated = game_engine.resolve_round(after, innings, rnd, batting_team,
-                                                batting_first, batter_card, bowler_card)
+
+            batter_card = PlayerCard.objects.get(
+                id=after[
+                    f'{batting_team}_played_round_{innings}_{rnd}'
+                ]
+            )
+
+            bowler_card = PlayerCard.objects.get(
+                id=after[
+                    f'{bowling_team}_played_round_{innings}_{rnd}'
+                ]
+            )
+
+            updated = game_engine.resolve_round(
+                after,
+                innings,
+                rnd,
+                batting_team,
+                batting_first,
+                batter_card,
+                bowler_card
+            )
+
             over = updated.get('game_over', False)
             pend = updated.get('game_over_pending', False)
             trans = bool(updated.get('innings_transition'))
-            save_game_state(code, updated, save_to_db=over or pend or trans)
+
+            save_game_state(
+                code,
+                updated,
+                save_to_db=over or pend or trans
+            )
+
             if over:
-                _notify(code, {"type": "game_over", "action": "redirect_result"})
+                _notify(code, {
+                    "type": "game_over",
+                    "action": "redirect_result"
+                })
+
             elif trans or pend:
-                _notify(code, {"type": "innings_over", "action": "reload"})
+                _notify(code, {
+                    "type": "innings_over",
+                    "action": "reload"
+                })
+
             else:
-                _notify(code, {"type": "round_result", "round": rnd,
-                               "message": updated.get('message', ''), "action": "reload"})
+                _notify(code, {
+                    "type": "round_result",
+                    "round": rnd,
+                    "message": updated.get('message', ''),
+                    "action": "reload"
+                })
+
     finally:
         django_cache.delete(lock_key)
+
     return None
+
 
 
 def _do_post_boost(request, room, role):
@@ -572,3 +683,141 @@ def mobile_room_action(request, code):
         return error
     room.refresh_from_db()
     return Response(_payload(room, role))
+
+
+MAX_MAIN = 9
+
+
+def _deck_err(error, message, http=400):
+    return Response({'success': False, 'error': error, 'message': message}, status=http)
+
+
+def _card(c, prize_ids):
+    return {
+        'id': c.id, 'name': c.name, 'team': c.team.name if c.team else '',
+        'batting': c.batting, 'bowling': c.bowling, 'runs': c.runs,
+        'ability': c.ability, 'isSpinner': c.is_spinner, 'weightage': c.weightage,
+        'image': c.image.name.split('/')[-1] if c.image else '',
+        'isPrize': c.id in prize_ids,
+    }
+
+
+def _editor_payload(user, deck):
+    prize_ids = set(UserPrizeCard.objects.filter(user=user).values_list('player_card_id', flat=True))
+    assigned_prize_ids = set(UserPrizeCard.objects.values_list('player_card_id', flat=True))
+
+    current = [dc.player_card for dc in
+               DeckCard.objects.filter(deck=deck).select_related('player_card__team').order_by('player_card_id')]
+    current_ids = {c.id for c in current}
+
+    available_main = (PlayerCard.objects.filter(team=deck.team)
+                      .exclude(id__in=current_ids).exclude(id__in=assigned_prize_ids)
+                      .select_related('team').order_by('id'))
+    prize_rows = (UserPrizeCard.objects.filter(user=user)
+                  .filter(Q(deck=None) | Q(deck=deck))
+                  .exclude(player_card_id__in=current_ids)
+                  .select_related('player_card__team'))
+
+    return {
+        'success': True,
+        'deck': {
+            'id': deck.id, 'name': deck.name, 'teamName': deck.team.name,
+            'isActive': deck.is_active,
+            'totalWeightage': sum(c.weightage for c in current),
+            'maxWeightage': MAX_WEIGHTAGE,
+        },
+        'mainCount': sum(1 for c in current if c.id not in prize_ids),
+        'maxMain': MAX_MAIN,
+        'current': [_card(c, prize_ids) for c in current],
+        'availableMain': [_card(c, prize_ids) for c in available_main],
+        'availablePrize': [_card(r.player_card, prize_ids) for r in prize_rows],
+    }
+
+
+@api_view(['GET'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def mobile_deck_detail(request, deck_id):
+    deck = get_object_or_404(UserDeck, id=deck_id, user=request.user)
+    return Response(_editor_payload(request.user, deck))
+
+
+@api_view(['POST'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def mobile_deck_edit(request, deck_id):
+    deck = get_object_or_404(UserDeck, id=deck_id, user=request.user)
+    action = request.data.get('action')
+    try:
+        card = PlayerCard.objects.get(id=int(request.data.get('cardId')))
+    except (TypeError, ValueError, PlayerCard.DoesNotExist):
+        return _deck_err('bad_card', 'Card not found.')
+
+    prize_ids = set(UserPrizeCard.objects.filter(user=request.user).values_list('player_card_id', flat=True))
+    assigned_prize_ids = set(UserPrizeCard.objects.values_list('player_card_id', flat=True))
+    is_prize = card.id in prize_ids
+
+    current = list(DeckCard.objects.filter(deck=deck).select_related('player_card'))
+    current_ids = {dc.player_card_id for dc in current}
+    total = sum(dc.player_card.weightage for dc in current)
+    main_count = sum(1 for dc in current if dc.player_card_id not in prize_ids)
+
+    if action == 'add':
+        if card.id in current_ids:
+            return _deck_err('already_in_deck', 'Card already in deck!')
+        if is_prize:
+            upc = UserPrizeCard.objects.filter(user=request.user, player_card=card).first()
+            if upc.deck_id not in (None, deck.id):
+                return _deck_err('prize_in_use', f'{card.name} is already used in your other deck.')
+        else:
+            if card.team_id != deck.team_id or card.id in assigned_prize_ids:
+                return _deck_err('not_available', f'{card.name} is not available for this deck.')
+            if main_count >= MAX_MAIN:
+                return _deck_err('max_main', 'Max 9 main cards allowed!')
+        if total + card.weightage > MAX_WEIGHTAGE:
+            return _deck_err('too_heavy', f'Adding {card.name} exceeds weightage limit of 32!')
+        DeckCard.objects.get_or_create(deck=deck, player_card=card)
+        if is_prize:
+            UserPrizeCard.objects.filter(user=request.user, player_card=card).update(deck=deck)
+
+    elif action == 'remove':
+        DeckCard.objects.filter(deck=deck, player_card=card).delete()
+        if is_prize:
+            UserPrizeCard.objects.filter(user=request.user, player_card=card).update(deck=None)
+    else:
+        return _deck_err('bad_action', 'Unknown action.')
+
+    return Response(_editor_payload(request.user, deck))
+
+
+@api_view(['GET'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def mobile_teams(request):
+    taken = UserDeck.objects.filter(user=request.user).values_list('team_id', flat=True)
+    teams = Team.objects.exclude(id__in=list(taken)).order_by('name')
+    return Response({'success': True, 'teams': [{'id': t.id, 'name': t.name} for t in teams]})
+
+
+@api_view(['POST'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def mobile_create_deck(request):
+    if UserDeck.objects.filter(user=request.user).count() >= 2:
+        return _deck_err('max_decks', 'You can only have 2 decks.')
+    try:
+        team = Team.objects.get(id=int(request.data.get('teamId')))
+    except (TypeError, ValueError, Team.DoesNotExist):
+        return _deck_err('bad_team', 'Team not found.')
+    if UserDeck.objects.filter(user=request.user, team=team).exists():
+        return _deck_err('team_taken', f'You already have a deck for {team.name}.')
+
+    with transaction.atomic():
+        deck = UserDeck.objects.create(user=request.user, team=team, name=f"{team.name} Deck")
+        DeckCard.objects.bulk_create([
+            DeckCard(deck=deck, player_card=p) for p in PlayerCard.objects.filter(team=team)
+        ])
+        if not UserDeck.objects.filter(user=request.user, is_active=True).exists():
+            deck.is_active = True          # first deck becomes active automatically
+            deck.save()
+    return Response({'success': True, 'deckId': deck.id}, status=status.HTTP_201_CREATED)
