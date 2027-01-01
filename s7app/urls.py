@@ -45,6 +45,10 @@ urlpatterns = [
     path('api/mobile/rooms/join/', mobile_game.mobile_join_room),
     path('api/mobile/rooms/<str:code>/state/', mobile_game.mobile_room_state),
     path('api/mobile/rooms/<str:code>/action/', mobile_game.mobile_room_action),
+    path('api/mobile/teams/', mobile_decks.mobile_teams),
+    path('api/mobile/decks/create/', mobile_decks.mobile_create_deck),
+    path('api/mobile/decks/<int:deck_id>/', mobile_decks.mobile_deck_detail),
+    path('api/mobile/decks/<int:deck_id>/edit/', mobile_decks.mobile_deck_edit),
 
     # ── Multiplayer lobby ─────────────────────────────────
     path('lobby/',                         views.lobby,        name='lobby'),
