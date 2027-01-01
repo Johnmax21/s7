@@ -360,7 +360,9 @@ def _do_play_card(request, room, role):
         card_id = int(request.data.get('cardId'))
     except (TypeError, ValueError):
         return _err('bad_card', 'Pick a card first.')
-    use_boost = bool(request.data.get('useBoost'))
+    if use_boost and not state.get(f'{role}_boost_used'):
+            state[f'{role}_boost_used'] = True
+            state[f'{role}_boost_active'] = True
     support_type = request.data.get('supportType') or ''
     if support_type not in ('', 'batting_support', 'pace_support', 'spin_support'):
         return _err('bad_support', 'Unknown support card.')
